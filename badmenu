@@ -1,0 +1,1112 @@
+-- Badesthesia Menu v1.0
+-- Menu GUI para Roblox com funcionalidades avançadas
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Configurações do menu
+local MenuConfig = {
+    Name = "Badesthesia",
+    Version = "1.0",
+    ToggleKey = Enum.KeyCode.Insert,
+    Colors = {
+        Primary = Color3.fromRGB(30, 30, 30),      -- Preto
+        Secondary = Color3.fromRGB(75, 0, 130),    -- Roxo
+        Accent = Color3.fromRGB(138, 43, 226),     -- Roxo claro
+        Text = Color3.fromRGB(255, 255, 255),      -- Branco
+        TextSecondary = Color3.fromRGB(200, 200, 200) -- Cinza claro
+    }
+}
+
+-- Variáveis globais
+local gui = nil
+local mainFrame = nil
+local isMenuOpen = false
+local currentTab = "Player"
+local isDragging = false
+local dragStart = nil
+local startPos = nil
+
+-- Configurações persistentes
+local Settings = {
+    Player = {
+        Speed = 16,
+        JumpPower = 50,
+        FlyEnabled = false,
+        FlySpeed = 50
+    },
+    PvP = {
+        AimbotEnabled = false,
+        HitboxSize = 1
+    },
+    Optimization = {
+        ShowFPS = false,
+        OptimizeGame = false
+    }
+}
+
+-- Função para criar GUI principal
+local function createMainGUI()
+    -- Remover GUI existente se houver
+    if gui then
+        gui:Destroy()
+    end
+    
+    -- Criar ScreenGui principal
+    gui = Instance.new("ScreenGui")
+    gui.Name = "BadesthesiaMenu"
+    gui.Parent = playerGui
+    gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    
+    -- Frame principal
+    mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Parent = gui
+    mainFrame.Size = UDim2.new(0, 600, 0, 400)
+    mainFrame.Position = UDim2.new(0.5, -300, 0.5, -200)
+    mainFrame.BackgroundColor3 = MenuConfig.Colors.Primary
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Visible = false
+    mainFrame.Active = true
+    mainFrame.Draggable = false -- Vamos implementar drag customizado
+    
+    -- Adicionar sombra
+    local shadow = Instance.new("Frame")
+    shadow.Name = "Shadow"
+    shadow.Parent = mainFrame
+    shadow.Size = UDim2.new(1, 10, 1, 10)
+    shadow.Position = UDim2.new(0, -5, 0, -5)
+    shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    shadow.BackgroundTransparency = 0.5
+    shadow.BorderSizePixel = 0
+    shadow.ZIndex = -1
+    
+    -- Cantos arredondados para o frame principal
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 12)
+    corner.Parent = mainFrame
+    
+    local shadowCorner = Instance.new("UICorner")
+    shadowCorner.CornerRadius = UDim.new(0, 12)
+    shadowCorner.Parent = shadow
+    
+    -- Header do menu
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.Parent = mainFrame
+    header.Size = UDim2.new(1, 0, 0, 50)
+    header.Position = UDim2.new(0, 0, 0, 0)
+    header.BackgroundColor3 = MenuConfig.Colors.Secondary
+    header.BorderSizePixel = 0
+    
+    local headerCorner = Instance.new("UICorner")
+    headerCorner.CornerRadius = UDim.new(0, 12)
+    headerCorner.Parent = header
+    
+    -- Título
+    local title = Instance.new("TextLabel")
+    title.Name = "Title"
+    title.Parent = header
+    title.Size = UDim2.new(0, 200, 1, 0)
+    title.Position = UDim2.new(0, 15, 0, 0)
+    title.BackgroundTransparency = 1
+    title.Text = MenuConfig.Name .. " v" .. MenuConfig.Version
+    title.TextColor3 = MenuConfig.Colors.Text
+    title.TextScaled = true
+    title.Font = Enum.Font.GothamBold
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    
+    -- Botão de fechar
+    local closeButton = Instance.new("TextButton")
+    closeButton.Name = "CloseButton"
+    closeButton.Parent = header
+    closeButton.Size = UDim2.new(0, 40, 0, 30)
+    closeButton.Position = UDim2.new(1, -50, 0, 10)
+    closeButton.BackgroundColor3 = MenuConfig.Colors.Accent
+    closeButton.BorderSizePixel = 0
+    closeButton.Text = "×"
+    closeButton.TextColor3 = MenuConfig.Colors.Text
+    closeButton.TextScaled = true
+    closeButton.Font = Enum.Font.GothamBold
+    
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 6)
+    closeCorner.Parent = closeButton
+    
+    -- Container das abas
+    local tabContainer = Instance.new("Frame")
+    tabContainer.Name = "TabContainer"
+    tabContainer.Parent = mainFrame
+    tabContainer.Size = UDim2.new(1, 0, 0, 40)
+    tabContainer.Position = UDim2.new(0, 0, 0, 50)
+    tabContainer.BackgroundColor3 = MenuConfig.Colors.Primary
+    tabContainer.BorderSizePixel = 0
+    
+    -- Layout das abas
+    local tabLayout = Instance.new("UIListLayout")
+    tabLayout.Parent = tabContainer
+    tabLayout.FillDirection = Enum.FillDirection.Horizontal
+    tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+    tabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+    tabLayout.Padding = UDim.new(0, 5)
+    
+    -- Container do conteúdo
+    local contentContainer = Instance.new("Frame")
+    contentContainer.Name = "ContentContainer"
+    contentContainer.Parent = mainFrame
+    contentContainer.Size = UDim2.new(1, -20, 1, -110)
+    contentContainer.Position = UDim2.new(0, 10, 0, 90)
+    contentContainer.BackgroundTransparency = 1
+    contentContainer.BorderSizePixel = 0
+    
+    return mainFrame, header, tabContainer, contentContainer, closeButton
+end
+
+-- Função para criar aba
+local function createTab(name, parent)
+    local tab = Instance.new("TextButton")
+    tab.Name = name .. "Tab"
+    tab.Parent = parent
+    tab.Size = UDim2.new(0, 120, 0, 30)
+    tab.BackgroundColor3 = MenuConfig.Colors.Primary
+    tab.BorderSizePixel = 0
+    tab.Text = name
+    tab.TextColor3 = MenuConfig.Colors.TextSecondary
+    tab.TextScaled = true
+    tab.Font = Enum.Font.Gotham
+    
+    local tabCorner = Instance.new("UICorner")
+    tabCorner.CornerRadius = UDim.new(0, 6)
+    tabCorner.Parent = tab
+    
+    return tab
+end
+
+-- Função para criar conteúdo da aba
+local function createTabContent(name, parent)
+    local content = Instance.new("ScrollingFrame")
+    content.Name = name .. "Content"
+    content.Parent = parent
+    content.Size = UDim2.new(1, 0, 1, 0)
+    content.Position = UDim2.new(0, 0, 0, 0)
+    content.BackgroundTransparency = 1
+    content.BorderSizePixel = 0
+    content.ScrollBarThickness = 6
+    content.ScrollBarImageColor3 = MenuConfig.Colors.Secondary
+    content.CanvasSize = UDim2.new(0, 0, 0, 0)
+    content.Visible = (name == "Player")
+    
+    local layout = Instance.new("UIListLayout")
+    layout.Parent = content
+    layout.FillDirection = Enum.FillDirection.Vertical
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+    layout.VerticalAlignment = Enum.VerticalAlignment.Top
+    layout.Padding = UDim.new(0, 10)
+    
+    return content
+end
+
+-- Função para alternar aba ativa
+local function switchTab(tabName, tabButton, contentFrame)
+    -- Resetar todas as abas
+    for _, child in pairs(tabButton.Parent:GetChildren()) do
+        if child:IsA("TextButton") and child.Name:find("Tab") then
+            child.BackgroundColor3 = MenuConfig.Colors.Primary
+            child.TextColor3 = MenuConfig.Colors.TextSecondary
+        end
+    end
+    
+    -- Ocultar todo conteúdo
+    for _, child in pairs(contentFrame.Parent:GetChildren()) do
+        if child:IsA("ScrollingFrame") and child.Name:find("Content") then
+            child.Visible = false
+        end
+    end
+    
+    -- Ativar aba selecionada
+    tabButton.BackgroundColor3 = MenuConfig.Colors.Secondary
+    tabButton.TextColor3 = MenuConfig.Colors.Text
+    contentFrame.Visible = true
+    currentTab = tabName
+end
+
+-- Função para implementar drag do menu
+local function setupDragging(frame, dragHandle)
+    local function onInputBegan(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            isDragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+        end
+    end
+    
+    local function onInputChanged(input)
+        if isDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end
+    
+    local function onInputEnded(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            isDragging = false
+        end
+    end
+    
+    dragHandle.InputBegan:Connect(onInputBegan)
+    UserInputService.InputChanged:Connect(onInputChanged)
+    UserInputService.InputEnded:Connect(onInputEnded)
+end
+
+-- Função para alternar visibilidade do menu
+local function toggleMenu()
+    if not gui or not mainFrame then
+        return
+    end
+    
+    isMenuOpen = not isMenuOpen
+    
+    local tweenInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    
+    if isMenuOpen then
+        mainFrame.Visible = true
+        mainFrame.Size = UDim2.new(0, 0, 0, 0)
+        mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+        
+        local tween = TweenService:Create(mainFrame, tweenInfo, {
+            Size = UDim2.new(0, 600, 0, 400),
+            Position = UDim2.new(0.5, -300, 0.5, -200)
+        })
+        tween:Play()
+    else
+        local tween = TweenService:Create(mainFrame, tweenInfo, {
+            Size = UDim2.new(0, 0, 0, 0),
+            Position = UDim2.new(0.5, 0, 0.5, 0)
+        })
+        tween:Play()
+        tween.Completed:Connect(function()
+            mainFrame.Visible = false
+        end)
+    end
+end
+
+-- Inicializar menu
+local function initializeMenu()
+    local main, header, tabContainer, contentContainer, closeButton = createMainGUI()
+    
+    -- Configurar drag
+    setupDragging(main, header)
+    
+    -- Criar abas
+    local playerTab = createTab("Player", tabContainer)
+    local pvpTab = createTab("PvP", tabContainer)
+    local optimizationTab = createTab("Otimização", tabContainer)
+    
+    -- Criar conteúdo das abas
+    local playerContent = createTabContent("Player", contentContainer)
+    local pvpContent = createTabContent("PvP", contentContainer)
+    local optimizationContent = createTabContent("Otimização", contentContainer)
+    
+    -- Conectar eventos das abas
+    playerTab.MouseButton1Click:Connect(function()
+        switchTab("Player", playerTab, playerContent)
+    end)
+    
+    pvpTab.MouseButton1Click:Connect(function()
+        switchTab("PvP", pvpTab, pvpContent)
+    end)
+    
+    optimizationTab.MouseButton1Click:Connect(function()
+        switchTab("Otimização", optimizationTab, optimizationContent)
+    end)
+    
+    -- Conectar botão de fechar
+    closeButton.MouseButton1Click:Connect(toggleMenu)
+    
+    -- Configurar conteúdo das abas
+    setupPlayerTab(playerContent)
+    setupPvPTab(pvpContent)
+    setupOptimizationTab(optimizationContent)
+    
+    -- Ativar primeira aba
+    switchTab("Player", playerTab, playerContent)
+    
+    return playerContent, pvpContent, optimizationContent
+end
+
+-- Conectar tecla de toggle
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if input.KeyCode == MenuConfig.ToggleKey then
+        if not gui then
+            initializeMenu()
+        end
+        toggleMenu()
+    end
+end)
+
+-- Persistência após morte
+player.CharacterAdded:Connect(function()
+    wait(1) -- Aguardar carregamento completo
+    if gui then
+        gui:Destroy()
+    end
+    initializeMenu()
+end)
+
+
+
+-- Função para criar slider
+local function createSlider(name, parent, minValue, maxValue, currentValue, callback)
+    local container = Instance.new("Frame")
+    container.Name = name .. "Container"
+    container.Parent = parent
+    container.Size = UDim2.new(1, -20, 0, 60)
+    container.BackgroundColor3 = MenuConfig.Colors.Primary
+    container.BorderSizePixel = 1
+    container.BorderColor3 = MenuConfig.Colors.Secondary
+    
+    local containerCorner = Instance.new("UICorner")
+    containerCorner.CornerRadius = UDim.new(0, 8)
+    containerCorner.Parent = container
+    
+    -- Label do slider
+    local label = Instance.new("TextLabel")
+    label.Name = "Label"
+    label.Parent = container
+    label.Size = UDim2.new(0.5, -10, 0, 25)
+    label.Position = UDim2.new(0, 10, 0, 5)
+    label.BackgroundTransparency = 1
+    label.Text = name
+    label.TextColor3 = MenuConfig.Colors.Text
+    label.TextScaled = true
+    label.Font = Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    
+    -- Value label
+    local valueLabel = Instance.new("TextLabel")
+    valueLabel.Name = "ValueLabel"
+    valueLabel.Parent = container
+    valueLabel.Size = UDim2.new(0.5, -10, 0, 25)
+    valueLabel.Position = UDim2.new(0.5, 0, 0, 5)
+    valueLabel.BackgroundTransparency = 1
+    valueLabel.Text = tostring(currentValue)
+    valueLabel.TextColor3 = MenuConfig.Colors.Accent
+    valueLabel.TextScaled = true
+    valueLabel.Font = Enum.Font.GothamBold
+    valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+    
+    -- Slider track
+    local track = Instance.new("Frame")
+    track.Name = "Track"
+    track.Parent = container
+    track.Size = UDim2.new(1, -20, 0, 6)
+    track.Position = UDim2.new(0, 10, 0, 35)
+    track.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    track.BorderSizePixel = 0
+    
+    local trackCorner = Instance.new("UICorner")
+    trackCorner.CornerRadius = UDim.new(0, 3)
+    trackCorner.Parent = track
+    
+    -- Slider fill
+    local fill = Instance.new("Frame")
+    fill.Name = "Fill"
+    fill.Parent = track
+    fill.Size = UDim2.new((currentValue - minValue) / (maxValue - minValue), 0, 1, 0)
+    fill.Position = UDim2.new(0, 0, 0, 0)
+    fill.BackgroundColor3 = MenuConfig.Colors.Secondary
+    fill.BorderSizePixel = 0
+    
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(0, 3)
+    fillCorner.Parent = fill
+    
+    -- Slider handle
+    local handle = Instance.new("TextButton")
+    handle.Name = "Handle"
+    handle.Parent = track
+    handle.Size = UDim2.new(0, 16, 0, 16)
+    handle.Position = UDim2.new((currentValue - minValue) / (maxValue - minValue), -8, 0, -5)
+    handle.BackgroundColor3 = MenuConfig.Colors.Accent
+    handle.BorderSizePixel = 0
+    handle.Text = ""
+    
+    local handleCorner = Instance.new("UICorner")
+    handleCorner.CornerRadius = UDim.new(0, 8)
+    handleCorner.Parent = handle
+    
+    -- Slider functionality
+    local dragging = false
+    
+    handle.MouseButton1Down:Connect(function()
+        dragging = true
+    end)
+    
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local mouse = Players.LocalPlayer:GetMouse()
+            local relativeX = mouse.X - track.AbsolutePosition.X
+            local percentage = math.clamp(relativeX / track.AbsoluteSize.X, 0, 1)
+            local value = math.floor(minValue + (maxValue - minValue) * percentage)
+            
+            fill.Size = UDim2.new(percentage, 0, 1, 0)
+            handle.Position = UDim2.new(percentage, -8, 0, -5)
+            valueLabel.Text = tostring(value)
+            
+            if callback then
+                callback(value)
+            end
+        end
+    end)
+    
+    return container
+end
+
+-- Função para criar toggle
+local function createToggle(name, parent, currentValue, callback)
+    local container = Instance.new("Frame")
+    container.Name = name .. "Container"
+    container.Parent = parent
+    container.Size = UDim2.new(1, -20, 0, 40)
+    container.BackgroundColor3 = MenuConfig.Colors.Primary
+    container.BorderSizePixel = 1
+    container.BorderColor3 = MenuConfig.Colors.Secondary
+    
+    local containerCorner = Instance.new("UICorner")
+    containerCorner.CornerRadius = UDim.new(0, 8)
+    containerCorner.Parent = container
+    
+    -- Label do toggle
+    local label = Instance.new("TextLabel")
+    label.Name = "Label"
+    label.Parent = container
+    label.Size = UDim2.new(0.7, -10, 1, 0)
+    label.Position = UDim2.new(0, 10, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = name
+    label.TextColor3 = MenuConfig.Colors.Text
+    label.TextScaled = true
+    label.Font = Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    
+    -- Toggle button
+    local toggleButton = Instance.new("TextButton")
+    toggleButton.Name = "ToggleButton"
+    toggleButton.Parent = container
+    toggleButton.Size = UDim2.new(0, 50, 0, 25)
+    toggleButton.Position = UDim2.new(1, -60, 0.5, -12.5)
+    toggleButton.BackgroundColor3 = currentValue and MenuConfig.Colors.Secondary or Color3.fromRGB(60, 60, 60)
+    toggleButton.BorderSizePixel = 0
+    toggleButton.Text = currentValue and "ON" or "OFF"
+    toggleButton.TextColor3 = MenuConfig.Colors.Text
+    toggleButton.TextScaled = true
+    toggleButton.Font = Enum.Font.GothamBold
+    
+    local toggleCorner = Instance.new("UICorner")
+    toggleCorner.CornerRadius = UDim.new(0, 12)
+    toggleCorner.Parent = toggleButton
+    
+    -- Toggle functionality
+    toggleButton.MouseButton1Click:Connect(function()
+        currentValue = not currentValue
+        toggleButton.BackgroundColor3 = currentValue and MenuConfig.Colors.Secondary or Color3.fromRGB(60, 60, 60)
+        toggleButton.Text = currentValue and "ON" or "OFF"
+        
+        if callback then
+            callback(currentValue)
+        end
+    end)
+    
+    return container
+end
+
+-- Funcionalidades da aba Player
+local flyConnection = nil
+local flyBodyVelocity = nil
+
+local function setupPlayerTab(playerContent)
+    -- Speed Slider
+    createSlider("Speed", playerContent, 1, 100, Settings.Player.Speed, function(value)
+        Settings.Player.Speed = value
+        if player.Character and player.Character:FindFirstChild("Humanoid") then
+            player.Character.Humanoid.WalkSpeed = value
+        end
+    end)
+    
+    -- Jump Power Slider
+    createSlider("Jump Power", playerContent, 10, 200, Settings.Player.JumpPower, function(value)
+        Settings.Player.JumpPower = value
+        if player.Character and player.Character:FindFirstChild("Humanoid") then
+            player.Character.Humanoid.JumpPower = value
+        end
+    end)
+    
+    -- Fly Speed Slider
+    createSlider("Fly Speed", playerContent, 10, 200, Settings.Player.FlySpeed, function(value)
+        Settings.Player.FlySpeed = value
+    end)
+    
+    -- Fly Toggle
+    createToggle("Fly", playerContent, Settings.Player.FlyEnabled, function(enabled)
+        Settings.Player.FlyEnabled = enabled
+        
+        if enabled then
+            -- Ativar fly
+            if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                local rootPart = player.Character.HumanoidRootPart
+                
+                flyBodyVelocity = Instance.new("BodyVelocity")
+                flyBodyVelocity.MaxForce = Vector3.new(4000, 4000, 4000)
+                flyBodyVelocity.Velocity = Vector3.new(0, 0, 0)
+                flyBodyVelocity.Parent = rootPart
+                
+                flyConnection = RunService.Heartbeat:Connect(function()
+                    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") and flyBodyVelocity then
+                        local camera = workspace.CurrentCamera
+                        local moveVector = player.Character.Humanoid.MoveDirection
+                        local lookVector = camera.CFrame.LookVector
+                        local rightVector = camera.CFrame.RightVector
+                        
+                        local velocity = Vector3.new(0, 0, 0)
+                        
+                        -- Movimento horizontal
+                        if moveVector.Magnitude > 0 then
+                            velocity = velocity + (lookVector * moveVector.Z + rightVector * moveVector.X) * Settings.Player.FlySpeed
+                        end
+                        
+                        -- Movimento vertical
+                        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                            velocity = velocity + Vector3.new(0, Settings.Player.FlySpeed, 0)
+                        elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                            velocity = velocity + Vector3.new(0, -Settings.Player.FlySpeed, 0)
+                        end
+                        
+                        flyBodyVelocity.Velocity = velocity
+                    end
+                end)
+            end
+        else
+            -- Desativar fly
+            if flyConnection then
+                flyConnection:Disconnect()
+                flyConnection = nil
+            end
+            
+            if flyBodyVelocity then
+                flyBodyVelocity:Destroy()
+                flyBodyVelocity = nil
+            end
+        end
+    end)
+    
+    -- Atualizar canvas size
+    playerContent.CanvasSize = UDim2.new(0, 0, 0, 280)
+end
+
+-- Aplicar configurações quando personagem spawnar
+local function applyPlayerSettings()
+    if player.Character then
+        local humanoid = player.Character:FindFirstChild("Humanoid")
+        if humanoid then
+            humanoid.WalkSpeed = Settings.Player.Speed
+            humanoid.JumpPower = Settings.Player.JumpPower
+        end
+        
+        -- Reativar fly se estava ativo
+        if Settings.Player.FlyEnabled then
+            wait(0.1)
+            Settings.Player.FlyEnabled = false -- Reset para reativar
+            -- Trigger fly toggle (será implementado quando o menu for criado)
+        end
+    end
+end
+
+player.CharacterAdded:Connect(applyPlayerSettings)
+
+
+-- Funcionalidades da aba PvP
+local aimbotConnection = nil
+local originalHitboxSizes = {}
+
+local function getClosestPlayer()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+    local camera = workspace.CurrentCamera
+    
+    for _, otherPlayer in pairs(Players:GetPlayers()) do
+        if otherPlayer ~= player and otherPlayer.Character and otherPlayer.Character:FindFirstChild("Head") then
+            local head = otherPlayer.Character.Head
+            local distance = (camera.CFrame.Position - head.Position).Magnitude
+            
+            if distance < shortestDistance then
+                shortestDistance = distance
+                closestPlayer = otherPlayer
+            end
+        end
+    end
+    
+    return closestPlayer
+end
+
+local function setupPvPTab(pvpContent)
+    -- Aimbot Toggle
+    createToggle("Aimbot", pvpContent, Settings.PvP.AimbotEnabled, function(enabled)
+        Settings.PvP.AimbotEnabled = enabled
+        
+        if enabled then
+            -- Ativar aimbot
+            aimbotConnection = RunService.Heartbeat:Connect(function()
+                if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                    local closestPlayer = getClosestPlayer()
+                    
+                    if closestPlayer and closestPlayer.Character and closestPlayer.Character:FindFirstChild("Head") then
+                        local camera = workspace.CurrentCamera
+                        local targetPosition = closestPlayer.Character.Head.Position
+                        local currentPosition = camera.CFrame.Position
+                        
+                        -- Calcular direção para o alvo
+                        local direction = (targetPosition - currentPosition).Unit
+                        local newCFrame = CFrame.lookAt(currentPosition, targetPosition)
+                        
+                        -- Aplicar suavemente
+                        camera.CFrame = camera.CFrame:Lerp(newCFrame, 0.1)
+                    end
+                end
+            end)
+        else
+            -- Desativar aimbot
+            if aimbotConnection then
+                aimbotConnection:Disconnect()
+                aimbotConnection = nil
+            end
+        end
+    end)
+    
+    -- Hitbox Size Slider
+    createSlider("Hitbox Size", pvpContent, 1, 10, Settings.PvP.HitboxSize, function(value)
+        Settings.PvP.HitboxSize = value
+        
+        -- Aplicar tamanho da hitbox a todos os players
+        for _, otherPlayer in pairs(Players:GetPlayers()) do
+            if otherPlayer ~= player and otherPlayer.Character then
+                local humanoidRootPart = otherPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if humanoidRootPart then
+                    -- Salvar tamanho original se não foi salvo ainda
+                    if not originalHitboxSizes[otherPlayer.UserId] then
+                        originalHitboxSizes[otherPlayer.UserId] = humanoidRootPart.Size
+                    end
+                    
+                    -- Aplicar novo tamanho
+                    local originalSize = originalHitboxSizes[otherPlayer.UserId]
+                    humanoidRootPart.Size = originalSize * value
+                    humanoidRootPart.Transparency = value > 1 and 0.5 or 0
+                end
+            end
+        end
+    end)
+    
+    -- Atualizar canvas size
+    pvpContent.CanvasSize = UDim2.new(0, 0, 0, 140)
+end
+
+-- Função para aplicar hitbox quando novos players entram
+local function onPlayerAdded(newPlayer)
+    newPlayer.CharacterAdded:Connect(function(character)
+        wait(1) -- Aguardar carregamento completo
+        
+        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+        if humanoidRootPart and newPlayer ~= player then
+            -- Salvar tamanho original
+            originalHitboxSizes[newPlayer.UserId] = humanoidRootPart.Size
+            
+            -- Aplicar tamanho atual se hitbox expander estiver ativo
+            if Settings.PvP.HitboxSize > 1 then
+                humanoidRootPart.Size = originalHitboxSizes[newPlayer.UserId] * Settings.PvP.HitboxSize
+                humanoidRootPart.Transparency = 0.5
+            end
+        end
+    end)
+end
+
+-- Conectar para players existentes e novos
+for _, existingPlayer in pairs(Players:GetPlayers()) do
+    if existingPlayer ~= player then
+        onPlayerAdded(existingPlayer)
+    end
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+
+-- Limpar dados quando player sair
+Players.PlayerRemoving:Connect(function(leavingPlayer)
+    originalHitboxSizes[leavingPlayer.UserId] = nil
+end)
+
+
+-- Funcionalidades da aba Otimização
+local fpsLabel = nil
+local fpsConnection = nil
+
+local function createFPSDisplay()
+    if fpsLabel then
+        fpsLabel:Destroy()
+    end
+    
+    fpsLabel = Instance.new("TextLabel")
+    fpsLabel.Name = "FPSDisplay"
+    fpsLabel.Parent = gui
+    fpsLabel.Size = UDim2.new(0, 100, 0, 30)
+    fpsLabel.Position = UDim2.new(0, 10, 0, 10)
+    fpsLabel.BackgroundColor3 = MenuConfig.Colors.Primary
+    fpsLabel.BackgroundTransparency = 0.3
+    fpsLabel.BorderSizePixel = 0
+    fpsLabel.Text = "FPS: 0"
+    fpsLabel.TextColor3 = MenuConfig.Colors.Text
+    fpsLabel.TextScaled = true
+    fpsLabel.Font = Enum.Font.GothamBold
+    fpsLabel.TextXAlignment = Enum.TextXAlignment.Center
+    
+    local fpsCorner = Instance.new("UICorner")
+    fpsCorner.CornerRadius = UDim.new(0, 6)
+    fpsCorner.Parent = fpsLabel
+end
+
+local function updateFPS()
+    local lastTime = tick()
+    local frameCount = 0
+    
+    fpsConnection = RunService.Heartbeat:Connect(function()
+        frameCount = frameCount + 1
+        local currentTime = tick()
+        
+        if currentTime - lastTime >= 1 then
+            local fps = math.floor(frameCount / (currentTime - lastTime))
+            if fpsLabel then
+                fpsLabel.Text = "FPS: " .. fps
+                
+                -- Mudar cor baseado no FPS
+                if fps >= 60 then
+                    fpsLabel.TextColor3 = Color3.fromRGB(0, 255, 0) -- Verde
+                elseif fps >= 30 then
+                    fpsLabel.TextColor3 = Color3.fromRGB(255, 255, 0) -- Amarelo
+                else
+                    fpsLabel.TextColor3 = Color3.fromRGB(255, 0, 0) -- Vermelho
+                end
+            end
+            
+            frameCount = 0
+            lastTime = currentTime
+        end
+    end)
+end
+
+local function optimizeGame(enabled)
+    if enabled then
+        -- Reduzir qualidade gráfica
+        local lighting = game:GetService("Lighting")
+        lighting.GlobalShadows = false
+        lighting.FogEnd = 100
+        lighting.Brightness = 1
+        
+        -- Desabilitar efeitos desnecessários
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("ParticleEmitter") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+                obj.Enabled = false
+            elseif obj:IsA("Explosion") then
+                obj.Visible = false
+            elseif obj:IsA("Sound") and obj.Volume > 0.5 then
+                obj.Volume = 0.5
+            end
+        end
+        
+        -- Reduzir qualidade de renderização
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+        
+        -- Otimizar física
+        workspace.StreamingEnabled = true
+        workspace.StreamingMinRadius = 64
+        workspace.StreamingTargetRadius = 256
+        
+    else
+        -- Restaurar configurações padrão
+        local lighting = game:GetService("Lighting")
+        lighting.GlobalShadows = true
+        lighting.FogEnd = 100000
+        lighting.Brightness = 2
+        
+        -- Reabilitar efeitos
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("ParticleEmitter") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+                obj.Enabled = true
+            elseif obj:IsA("Explosion") then
+                obj.Visible = true
+            end
+        end
+        
+        -- Restaurar qualidade de renderização
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+        
+        -- Restaurar física
+        workspace.StreamingEnabled = false
+    end
+end
+
+local function setupOptimizationTab(optimizationContent)
+    -- Show FPS Toggle
+    createToggle("Show FPS", optimizationContent, Settings.Optimization.ShowFPS, function(enabled)
+        Settings.Optimization.ShowFPS = enabled
+        
+        if enabled then
+            createFPSDisplay()
+            updateFPS()
+        else
+            if fpsLabel then
+                fpsLabel:Destroy()
+                fpsLabel = nil
+            end
+            if fpsConnection then
+                fpsConnection:Disconnect()
+                fpsConnection = nil
+            end
+        end
+    end)
+    
+    -- Optimize Game Toggle
+    createToggle("Optimize Game", optimizationContent, Settings.Optimization.OptimizeGame, function(enabled)
+        Settings.Optimization.OptimizeGame = enabled
+        optimizeGame(enabled)
+    end)
+    
+    -- Informações adicionais
+    local infoContainer = Instance.new("Frame")
+    infoContainer.Name = "InfoContainer"
+    infoContainer.Parent = optimizationContent
+    infoContainer.Size = UDim2.new(1, -20, 0, 80)
+    infoContainer.BackgroundColor3 = MenuConfig.Colors.Primary
+    infoContainer.BorderSizePixel = 1
+    infoContainer.BorderColor3 = MenuConfig.Colors.Secondary
+    
+    local infoCorner = Instance.new("UICorner")
+    infoCorner.CornerRadius = UDim.new(0, 8)
+    infoCorner.Parent = infoContainer
+    
+    local infoLabel = Instance.new("TextLabel")
+    infoLabel.Name = "InfoLabel"
+    infoLabel.Parent = infoContainer
+    infoLabel.Size = UDim2.new(1, -20, 1, -10)
+    infoLabel.Position = UDim2.new(0, 10, 0, 5)
+    infoLabel.BackgroundTransparency = 1
+    infoLabel.Text = "Otimização do Jogo:\n• Reduz sombras e efeitos\n• Melhora performance\n• Pode afetar qualidade visual"
+    infoLabel.TextColor3 = MenuConfig.Colors.TextSecondary
+    infoLabel.TextScaled = true
+    infoLabel.Font = Enum.Font.Gotham
+    infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+    infoLabel.TextYAlignment = Enum.TextYAlignment.Top
+    
+    -- Atualizar canvas size
+    optimizationContent.CanvasSize = UDim2.new(0, 0, 0, 200)
+end
+
+
+-- Sistema de persistência de configurações
+local HttpService = game:GetService("HttpService")
+
+local function saveSettings()
+    local success, result = pcall(function()
+        return HttpService:JSONEncode(Settings)
+    end)
+    
+    if success then
+        writefile("badesthesia_settings.json", result)
+    end
+end
+
+local function loadSettings()
+    local success, result = pcall(function()
+        if isfile("badesthesia_settings.json") then
+            local data = readfile("badesthesia_settings.json")
+            return HttpService:JSONDecode(data)
+        end
+        return nil
+    end)
+    
+    if success and result then
+        -- Mesclar configurações carregadas com padrões
+        for category, options in pairs(result) do
+            if Settings[category] then
+                for option, value in pairs(options) do
+                    Settings[category][option] = value
+                end
+            end
+        end
+    end
+end
+
+-- Função melhorada para aplicar configurações do player
+local function applyAllSettings()
+    if player.Character then
+        local humanoid = player.Character:FindFirstChild("Humanoid")
+        if humanoid then
+            humanoid.WalkSpeed = Settings.Player.Speed
+            humanoid.JumpPower = Settings.Player.JumpPower
+        end
+        
+        -- Aplicar configurações de otimização se ativas
+        if Settings.Optimization.OptimizeGame then
+            optimizeGame(true)
+        end
+        
+        -- Mostrar FPS se ativo
+        if Settings.Optimization.ShowFPS and gui then
+            createFPSDisplay()
+            updateFPS()
+        end
+    end
+end
+
+-- Função para limpar recursos ao fechar
+local function cleanup()
+    -- Limpar conexões
+    if flyConnection then
+        flyConnection:Disconnect()
+        flyConnection = nil
+    end
+    
+    if aimbotConnection then
+        aimbotConnection:Disconnect()
+        aimbotConnection = nil
+    end
+    
+    if fpsConnection then
+        fpsConnection:Disconnect()
+        fpsConnection = nil
+    end
+    
+    -- Limpar fly
+    if flyBodyVelocity then
+        flyBodyVelocity:Destroy()
+        flyBodyVelocity = nil
+    end
+    
+    -- Restaurar hitboxes originais
+    for userId, originalSize in pairs(originalHitboxSizes) do
+        for _, otherPlayer in pairs(Players:GetPlayers()) do
+            if otherPlayer.UserId == userId and otherPlayer.Character then
+                local humanoidRootPart = otherPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if humanoidRootPart then
+                    humanoidRootPart.Size = originalSize
+                    humanoidRootPart.Transparency = 0
+                end
+            end
+        end
+    end
+    
+    -- Salvar configurações
+    saveSettings()
+end
+
+-- Função melhorada de inicialização
+local function initializeMenuImproved()
+    -- Carregar configurações salvas
+    loadSettings()
+    
+    -- Criar interface
+    local playerContent, pvpContent, optimizationContent = initializeMenu()
+    
+    -- Aplicar configurações carregadas
+    wait(0.5) -- Aguardar interface carregar
+    applyAllSettings()
+    
+    return playerContent, pvpContent, optimizationContent
+end
+
+-- Conectar eventos de limpeza
+game:GetService("GuiService").MenuClosed:Connect(cleanup)
+
+-- Melhorar persistência após morte
+player.CharacterAdded:Connect(function()
+    wait(2) -- Aguardar carregamento completo
+    
+    if gui then
+        gui:Destroy()
+    end
+    
+    -- Reinicializar com configurações salvas
+    initializeMenuImproved()
+    applyAllSettings()
+end)
+
+-- Salvar configurações periodicamente
+spawn(function()
+    while true do
+        wait(30) -- Salvar a cada 30 segundos
+        saveSettings()
+    end
+end)
+
+-- Conectar tecla de toggle melhorada
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if input.KeyCode == MenuConfig.ToggleKey then
+        if not gui then
+            initializeMenuImproved()
+        end
+        toggleMenu()
+    end
+end)
+
+-- Notificação de carregamento
+local function showNotification(text, duration)
+    local notification = Instance.new("TextLabel")
+    notification.Name = "Notification"
+    notification.Parent = playerGui
+    notification.Size = UDim2.new(0, 300, 0, 50)
+    notification.Position = UDim2.new(0.5, -150, 0, 50)
+    notification.BackgroundColor3 = MenuConfig.Colors.Secondary
+    notification.BorderSizePixel = 0
+    notification.Text = text
+    notification.TextColor3 = MenuConfig.Colors.Text
+    notification.TextScaled = true
+    notification.Font = Enum.Font.GothamBold
+    notification.TextXAlignment = Enum.TextXAlignment.Center
+    
+    local notifCorner = Instance.new("UICorner")
+    notifCorner.CornerRadius = UDim.new(0, 8)
+    notifCorner.Parent = notification
+    
+    -- Animação de entrada
+    notification.Position = UDim2.new(0.5, -150, 0, -60)
+    local tweenIn = TweenService:Create(notification, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Position = UDim2.new(0.5, -150, 0, 50)
+    })
+    tweenIn:Play()
+    
+    -- Remover após duração
+    game:GetService("Debris"):AddItem(notification, duration or 3)
+end
+
+-- Mostrar notificação de carregamento
+showNotification("Badesthesia v" .. MenuConfig.Version .. " Carregado! Pressione INSERT para abrir", 4)
+
+-- Inicialização automática
+spawn(function()
+    wait(1)
+    initializeMenuImproved()
+end)
+
